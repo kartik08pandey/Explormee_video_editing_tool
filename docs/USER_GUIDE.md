@@ -68,7 +68,7 @@ A merged-video preview appears below the timelines with **Download Merged Video*
 1. Click **Merge + Blur** or **Merge + Crop + Blur**. A window opens and scans every clip on the timeline for faces. The first scan of a clip takes roughly a quarter of the clip's length (about 15 min for a 1-hour recording). Later merges of the same, unchanged clips reuse the scan and open the picker within a second.
 2. Each person found gets one thumbnail, with how long they are on screen and in how many clips. The same person is recognised across clips and recordings. If someone appears twice, tick both thumbnails.
 3. Tick the people to blur (**Select all** / **Clear** help) and click **Blur selected & merge**. Closing the window or pressing `Esc` during a scan cancels it.
-4. Check the preview before downloading. The blur follows each face, fills short gaps where the face was briefly missed, and covers a margin around the head. Fast turns, hands over the face or very small or distant faces can still slip through for a frame.
+4. Check the preview before downloading. Each selected face is covered by a large, smooth oval over the whole head (hair, forehead and chin), with no features visible. The oval follows the face and fills short gaps where the face was briefly missed. Fast turns, hands over the face or very small or distant faces can still slip through for a frame.
 
 The blurred merge takes about 3–4× as long as a normal merge. It needs `opencv-python-headless` and `numpy` (`pip install -r requirements.txt`). The face models (about 39 MB) download into `models/` the first time. Name labels shown by video-call software are **not** blurred.
 

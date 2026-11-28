@@ -7,6 +7,9 @@ The project does not use version numbers or releases yet. This log is reconstruc
 ### Fixed
 - Face picker could show the wrong person's thumbnail after a clip was trimmed and rescanned, so the other person got blurred. A rescan rewrites `<clip>_t<n>.jpg` in place, and the browser kept showing the image it had already loaded for that URL. Thumbnail URLs now carry the scan id.
 
+### Changed
+- Face blur is now a large head-sized oval (about 1.5× the face) filled with a smooth wash of the head's own colours, with a crisp edge. It replaces the lighter blur that only padded the face box by 30% and still showed the outline of the features. Render speed is unchanged.
+
 ### Added
 - Face blur on merge: new **Merge + Blur** and **Merge + Crop + Blur** timeline buttons. The timeline's clips are scanned for faces (OpenCV YuNet + SFace, CPU only), a picker shows one thumbnail per person, and the chosen people are smoothly blurred in every frame of the merged video. Scans are cached per clip; models download into `models/` on first use.
 - `POST /faces/scan` and `GET /faces/<session_id>/<filename>` endpoints; `merge_blur` and `merge_crop_blur` modes for `POST /merge`.
