@@ -43,7 +43,12 @@ MIN_TRACK_FRAMES = 3       # shorter tracks are treated as noise
 SAME_PERSON = 0.363        # SFace cosine threshold (OpenCV recommendation)
 EMBED_SAMPLES = 5          # best-scoring frames per track used for its embedding
 
-BLUR_PAD = 0.30            # blur region = face box enlarged by 30%
+# Blur shape: a large oval over the whole head (hair, forehead, chin), not just the face box.
+BLUR_SCALE_X = 1.55        # oval width  = face box width  x this
+BLUR_SCALE_Y = 1.40        # oval height = face box height x this
+BLUR_SHIFT_Y = -0.08       # move the oval up by this fraction of the box height (covers hair)
+BLUR_CELLS = 10            # the oval is blurred down to ~this many cells across: no features survive
+BLUR_EDGE = 0.015          # edge feather as a fraction of the oval width (small = crisp oval edge)
 GAP_FILL_FRAMES = 8        # interpolate a box across missed frames up to this gap
 BLUR_HOLD_FRAMES = 6       # keep blurring the last box this long after a track ends
 
@@ -424,22 +429,34 @@ def _boxes_for_clip(scan, track_ids, sx, sy):
 
 
 def _blur_box(cv2, np, frame, x, y, w, h):
-    """Smooth, strong blur of an elliptical face region with a feathered edge."""
+    """Cover a face with a large, heavily blurred oval (head-sized, crisp edge, no visible features)."""
     H, W = frame.shape[:2]
-    cx, cy = x + w / 2, y + h / 2
-    rw, rh = w * (1 + BLUR_PAD) / 2, h * (1 + BLUR_PAD) / 2
-    x0, y0 = max(0, int(cx - rw)), max(0, int(cy - rh))
-    x1, y1 = min(W, int(cx + rw)), min(H, int(cy + rh))
+    rw, rh = w * BLUR_SCALE_X / 2, h * BLUR_SCALE_Y / 2
+    cx, cy = x + w / 2, y + h / 2 + h * BLUR_SHIFT_Y
+    edge = max(1.5, 2 * rw * BLUR_EDGE)
+    pad = int(edge * 3) + 1  # room for the feather outside the oval
+    x0, y0 = max(0, int(cx - rw) - pad), max(0, int(cy - rh) - pad)
+    x1, y1 = min(W, int(cx + rw) + pad), min(H, int(cy + rh) + pad)
     if x1 - x0 < 4 or y1 - y0 < 4:
         return
     roi = frame[y0:y1, x0:x1]
-    sw, sh = max(2, (x1 - x0) // 12), max(2, (y1 - y0) // 12)
-    small = cv2.GaussianBlur(cv2.resize(roi, (sw, sh), interpolation=cv2.INTER_AREA), (0, 0), 1.5)
-    blurred = cv2.resize(small, (x1 - x0, y1 - y0), interpolation=cv2.INTER_LINEAR)
-    mask = np.zeros((y1 - y0, x1 - x0), np.float32)
-    cv2.ellipse(mask, ((cx - x0, cy - y0), (2 * rw * 0.95, 2 * rh * 0.95), 0), 1.0, -1)
-    mask = cv2.GaussianBlur(mask, (0, 0), max(2.0, (x1 - x0) / 25))[..., None]
-    roi[:] = (blurred * mask + roi * (1.0 - mask)).astype(np.uint8)
+    rw_px, rh_px = x1 - x0, y1 - y0
+    oval = np.zeros((rh_px, rw_px), np.float32)
+    cv2.ellipse(oval, ((cx - x0, cy - y0), (2 * rw, 2 * rh), 0), 1.0, -1, cv2.LINE_AA)
+    # Shrink to a few cells and soften, averaging only pixels inside the oval (normalised blur),
+    # so the wall behind does not bleed in: a smooth wash of the head's own colours.
+    # The averaging runs on a ~4x-cells preview so the per-frame cost stays small.
+    cells_h = max(2, round(BLUR_CELLS * rh_px / rw_px))
+    mid = (BLUR_CELLS * 4, cells_h * 4)
+    mid_roi = cv2.resize(roi, mid, interpolation=cv2.INTER_AREA).astype(np.float32)
+    mid_oval = cv2.resize(oval, mid, interpolation=cv2.INTER_AREA)
+    num = cv2.resize(mid_roi * mid_oval[..., None], (BLUR_CELLS, cells_h), interpolation=cv2.INTER_AREA)
+    den = cv2.resize(mid_oval, (BLUR_CELLS, cells_h), interpolation=cv2.INTER_AREA)
+    num, den = cv2.GaussianBlur(num, (0, 0), 1.0), cv2.GaussianBlur(den, (0, 0), 1.0)
+    small = np.clip(num / np.maximum(den, 1e-3)[..., None], 0, 255).astype(np.uint8)
+    blurred = cv2.resize(small, (rw_px, rh_px), interpolation=cv2.INTER_CUBIC)
+    mask = cv2.GaussianBlur(oval, (0, 0), edge)
+    roi[:] = cv2.blendLinear(blurred, roi, mask, 1.0 - mask)
 
 
 
