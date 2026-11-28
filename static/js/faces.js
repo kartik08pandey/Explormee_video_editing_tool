@@ -47,20 +47,24 @@ function setAllFaceSelections(checked) {
     updateFacePickerSelectionUi();
 }
 
-function renderFacePickerPeople(people) {
+function renderFacePickerPeople(people, scanId) {
     const grid = document.getElementById('facePickerGrid');
     grid.innerHTML = '';
     if (!people.length) {
         setFacePickerView('message', 'No faces were found in the clips on this timeline.');
         return;
     }
+    // A rescan (e.g. after trimming a clip) rewrites <clip>_t<n>.jpg in place, possibly with a
+    // different person. Browsers reuse an already-loaded image for the same URL within a page,
+    // ignoring no-store, so tie each thumbnail URL to its scan or the card shows the wrong face.
+    const version = encodeURIComponent(scanId || Date.now());
     people.forEach(p => {
         const card = document.createElement('label');
         card.className = 'face-card';
         card.setAttribute('data-person', p.id);
         card.innerHTML = `
             <input type="checkbox" class="face-card-check">
-            <img src="/faces/${encodeURIComponent(currentSession)}/${encodeURIComponent(p.thumb)}" alt="Person ${p.id}" loading="lazy">
+            <img src="/faces/${encodeURIComponent(currentSession)}/${encodeURIComponent(p.thumb)}?v=${version}" alt="Person ${p.id}" loading="lazy">
             <div class="face-card-meta">
                 <strong>Person ${p.id}</strong>
                 <span>${formatFaceDuration(p.seconds)} on screen &bull; ${p.clips.length} clip${p.clips.length === 1 ? '' : 's'}</span>
@@ -107,7 +111,7 @@ async function openFacePicker(mode, timelineId) {
         state.scanId = result.scan_id;
         state.people = result.people || [];
         console.log(`[FaceBlur] Scan ${result.scan_id}: ${state.people.length} people`);
-        renderFacePickerPeople(state.people);
+        renderFacePickerPeople(state.people, state.scanId);
     } catch (err) {
         if (facePickerState !== state) return;
         state.taskId = null;
