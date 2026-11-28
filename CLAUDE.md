@@ -21,6 +21,7 @@ There is no test suite, linter or build step. Verify changes by running the app 
 ## Layout
 
 - `app.py`: routes, task manager (`create_task`, `TASKS`, `ThreadPoolExecutor(2)`), `run_ffmpeg_command`, timestamp parsing, ffprobe metadata.
+- `faces.py`: face scan (YuNet + SFace via OpenCV) and blurred merge rendering for `merge_blur` / `merge_crop_blur`. Imports OpenCV lazily; models download to git-ignored `models/`.
 - `templates/index.html` + `templates/components/*.html`: Jinja2 includes. Sidebar tool cards are in `sidebar.html`; timeline container markup is generated in JS (`renderTimelineContainerHtml`).
 - `static/js/*.js`: global-scope scripts loaded in order set in `index.html` (state → upload → crop → timeline → playback → rename → modal → speed → tasks → app).
 - `static/css/*.css`: modules `@import`ed by `main.css`; colour tokens in `theme.css`.

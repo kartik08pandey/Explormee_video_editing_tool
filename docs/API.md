@@ -96,7 +96,29 @@ All return:
 { "session_id": "…", "files": ["clip_01.mp4", "clip_02.mp4"], "mode": "merge" }
 ```
 
-`mode`: `merge` (default) or `merge_crop` (1080×1920 stacked output). Files are concatenated in the order given. `404` if any file is missing. Output: `merged_<ts>.mp4` / `merged_cropped_<ts>.mp4`.
+`mode`: `merge` (default), `merge_crop` (1080×1920 stacked output), `merge_blur` or `merge_crop_blur`. Files are concatenated in the order given. `404` if any file is missing; `400` for an unknown mode. Output: `merged_<ts>.mp4` / `merged_cropped_<ts>.mp4` / `merged_blurred_<ts>.mp4` / `merged_cropped_blurred_<ts>.mp4`.
+
+The two blur modes also need the result of a face scan (below):
+
+```json
+{ "session_id": "…", "files": ["clip_01.mp4"], "mode": "merge_blur", "scan_id": "45347453c737", "people": [1, 3] }
+```
+
+`people` are the person ids from the scan to blur (`400` if empty). `404` if the scan is unknown. The task fails if a selected clip changed after the scan.
+
+### `POST /faces/scan` – find faces for the blur modes
+
+```json
+{ "session_id": "…", "files": ["clip_01.mp4", "clip_02.mp4"] }
+```
+
+Detects faces (OpenCV YuNet), tracks them and groups them into people across all the clips (OpenCV SFace). Per-clip results are cached in `session_<id>/faces/<clip>.faces.json` and reused while the clip file is unchanged. The YuNet and SFace models are downloaded into `models/` on first use. Needs `opencv-python-headless` and `numpy`; without them the task fails with an install hint.
+
+Result: `{ "scan_id": "…", "clip_count": 2, "people": [{ "id": 1, "thumb": "clip_01_t0.jpg", "seconds": 50.0, "clips": ["clip_01.mp4", "clip_02.mp4"] }] }`.
+
+### `GET /faces/<session_id>/<filename>`
+
+Serves a face thumbnail named in a scan result.
 
 ### `POST /crop`
 
@@ -144,6 +166,7 @@ The `result` field of a completed task depends on the operation.
 | --- | --- |
 | split | `{ "files": ["clip_01.mp4", …], "clip_details": [{ filename, index, duration, duration_formatted, start_time, end_time, start_formatted, end_formatted, range_label }] }` |
 | merge | `{ "file": "merged_….mp4", "mode": "merge", "metadata": {…} }` |
+| face_scan | `{ "scan_id": "…", "clip_count": 2, "people": [{ id, thumb, seconds, clips }] }` |
 | crop | `{ "file": "cropped_video.mp4" }` |
 | extract-audio | `{ "file": "extracted_audio.mp3" }` |
 | change-speed | `{ "file": "…", "original_file": "…", "mode": "new", "speed": 1.5, "metadata": {…} }` |

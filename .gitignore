@@ -26,3 +26,6 @@ Thumbs.db
 bin/
 python_portable/
 
+
+# Face detection models (downloaded on first use)
+models/

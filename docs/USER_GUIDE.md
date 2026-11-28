@@ -54,12 +54,23 @@ When a clip is loaded in the main player, a **Split at playhead** button appears
 
 ## 4. Merge
 
-Every timeline has two merge buttons:
+Every timeline has four merge buttons:
 
 - **Only Merge**: concatenates clips in timeline order, keeping the original dimensions and aspect ratio. Output `merged_<timestamp>.mp4`.
 - **Merge + Crop**: scales/crops the video to 1920×540, splits it into a left and right half, stacks the **right half on top of the left**, scales to 1080 wide and pads with black bars to **1080×1920 (9:16)**. Output `merged_cropped_<timestamp>.mp4`.
+- **Merge + Blur**: same as Only Merge, with the faces you choose blurred. Output `merged_blurred_<timestamp>.mp4`.
+- **Merge + Crop + Blur**: same as Merge + Crop, with the faces you choose blurred. Output `merged_cropped_blurred_<timestamp>.mp4`.
 
 A merged-video preview appears below the timelines with **Download Merged Video** and **Adjust Speed** buttons. Merging runs as a background task with a live progress message.
+
+### Blurring faces
+
+1. Click **Merge + Blur** or **Merge + Crop + Blur**. A window opens and scans every clip on the timeline for faces. The first scan of a clip takes roughly a quarter of the clip's length (about 15 min for a 1-hour recording). Later merges of the same, unchanged clips reuse the scan and open the picker within a second.
+2. Each person found gets one thumbnail, with how long they are on screen and in how many clips. The same person is recognised across clips and recordings. If someone appears twice, tick both thumbnails.
+3. Tick the people to blur (**Select all** / **Clear** help) and click **Blur selected & merge**. Closing the window or pressing `Esc` during a scan cancels it.
+4. Check the preview before downloading. The blur follows each face, fills short gaps where the face was briefly missed, and covers a margin around the head. Fast turns, hands over the face or very small or distant faces can still slip through for a frame.
+
+The blurred merge takes about 3–4× as long as a normal merge. It needs `opencv-python-headless` and `numpy` (`pip install -r requirements.txt`). The face models (about 39 MB) download into `models/` the first time. Name labels shown by video-call software are **not** blurred.
 
 ## 5. Crop the whole video
 
@@ -121,3 +132,5 @@ Your workspace is saved automatically (debounced by 0.5 s) to the browser's `loc
 | Project did not restore | The session folder or source video was removed from `outputs/`. |
 | Disk filling up | Delete old `outputs/session_*` folders. |
 | Local edits disappear on macOS launch | `start.command` hard-resets to `origin/main`; see the README warning. |
+| "Face blur needs OpenCV" | Relaunch with `start.bat` / `start.command`, which install it when missing (needs internet). If you start the editor with `python app.py`, install into that same Python, e.g. `video\Scripts\python.exe -m pip install -r requirements.txt` or `python_portable\python.exe -m pip install -r requirements.txt`. |
+| A face was missed or a person split into two thumbnails | Tick every thumbnail of that person. Very small, far-away or side-on faces are harder to detect. |

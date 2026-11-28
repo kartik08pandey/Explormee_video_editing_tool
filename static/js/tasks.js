@@ -45,59 +45,86 @@ async function pollTask(taskId, { onProgress = null, statusElementId = null, int
 }
 
 /* --- Dedicated Merge & Stack Engine --- */
-async function mergeClips(mode = 'merge', timelineId = null) {
-    if (!currentSession) return;
-    
+// Every merge button on a timeline (used to enable/disable them together)
+const MERGE_BUTTON_SELECTOR = '.btn-merge-download, .btn-merge-crop, .btn-merge-blur, .btn-merge-crop-blur';
+
+const MERGE_MODE_INFO = {
+    merge: { btnClass: 'btn-merge-download', vertical: false, blur: false, busy: 'Merging...', action: 'merged',
+             title: 'Merged Video (Original)', queued: 'Merging {n} clip(s) sequentially into original dimensions...' },
+    merge_crop: { btnClass: 'btn-merge-crop', vertical: true, blur: false, busy: 'Merging & Cropping...', action: 'merged and cropped',
+                  title: 'Merged & Cropped Video (9:16)', queued: 'Merging {n} clip(s), stacking halves, and padding with dark bars into 1080×1920 (9:16)...' },
+    merge_blur: { btnClass: 'btn-merge-blur', vertical: false, blur: true, busy: 'Merging & Blurring...', action: 'merged with faces blurred',
+                  title: 'Merged Video, Faces Blurred (Original)', queued: 'Merging {n} clip(s) and blurring {p} selected face(s)...' },
+    merge_crop_blur: { btnClass: 'btn-merge-crop-blur', vertical: true, blur: true, busy: 'Merging, Cropping & Blurring...', action: 'merged, cropped and blurred',
+                       title: 'Merged & Cropped Video, Faces Blurred (9:16)', queued: 'Merging {n} clip(s), blurring {p} selected face(s), and stacking into 1080×1920 (9:16)...' }
+};
+
+function getTimelineMergeContext(timelineId) {
     let container = null;
     if (timelineId) {
-        container = document.getElementById(`timelineContainer-${timelineId}`) || 
+        container = document.getElementById(`timelineContainer-${timelineId}`) ||
                     document.querySelector(`[data-timeline-id="${timelineId}"]`);
     } else {
         container = document.querySelector('.timeline-container');
     }
-    if (!container) return;
+    if (!container) return null;
 
     const track = container.querySelector('.timeline-track');
-    if (!track) return;
-    const actualTimelineId = container.getAttribute('data-timeline-id') || timelineId;
-    const timelineTitle = container.querySelector('.timeline-title-badge')?.innerText || 'Timeline';
-    
+    if (!track) return null;
     const cards = track.querySelectorAll('.timeline-clip-card');
-    const filesInOrder = Array.from(cards).map(c => c.getAttribute('data-filename'));
-    
+    return {
+        container,
+        timelineId: container.getAttribute('data-timeline-id') || timelineId,
+        timelineTitle: container.querySelector('.timeline-title-badge')?.innerText || 'Timeline',
+        filesInOrder: Array.from(cards).map(c => c.getAttribute('data-filename'))
+    };
+}
+
+// blurSelection: { scan_id, people: [ids] } for the blur modes, chosen in the face picker (faces.js)
+async function mergeClips(mode = 'merge', timelineId = null, blurSelection = null) {
+    if (!currentSession) return;
+    const info = MERGE_MODE_INFO[mode] || MERGE_MODE_INFO.merge;
+
+    const ctx = getTimelineMergeContext(timelineId);
+    if (!ctx) return;
+    const { container, timelineTitle, filesInOrder } = ctx;
+
     if (filesInOrder.length < 1) {
         showStatus('mergeStatus', 'error', `${timelineTitle}: Need at least 1 clip on this timeline to merge.`);
         return;
     }
-    
-    const btnOnly = container.querySelector('.btn-merge-download') || document.getElementById(`btnMergeOnly-${actualTimelineId}`) || document.getElementById('btnMergeOnly');
-    const btnCrop = container.querySelector('.btn-merge-crop') || document.getElementById(`btnMergeCrop-${actualTimelineId}`) || document.getElementById('btnMergeCrop');
-    const activeBtn = mode === 'merge_crop' ? btnCrop : btnOnly;
-    
-    const origOnlyText = btnOnly ? btnOnly.innerHTML : '';
-    const origCropText = btnCrop ? btnCrop.innerHTML : '';
-    
-    if (btnOnly) btnOnly.disabled = true;
-    if (btnCrop) btnCrop.disabled = true;
-    
-    if (activeBtn) {
-        activeBtn.innerHTML = mode === 'merge_crop' ? `⏳ Merging & Cropping...` : `⏳ Merging...`;
+
+    // Blur modes first ask which faces to blur; the picker calls back here with the selection
+    if (info.blur && !blurSelection) {
+        openFacePicker(mode, ctx.timelineId);
+        return;
     }
-    
+
+    const mergeButtons = Array.from(container.querySelectorAll(MERGE_BUTTON_SELECTOR));
+    const origButtonHtml = mergeButtons.map(b => b.innerHTML);
+    const activeBtn = container.querySelector(`.${info.btnClass}`);
+
+    mergeButtons.forEach(b => { b.disabled = true; });
+    if (activeBtn) {
+        activeBtn.innerHTML = `⏳ ${info.busy}`;
+    }
+
     const mergeSection = document.getElementById('mergeSection');
     if (mergeSection) mergeSection.style.display = 'block';
-    
-    if (mode === 'merge_crop') {
-        showStatus('mergeStatus', 'info', `[${timelineTitle}] Queued: Merging ${filesInOrder.length} clip(s), stacking halves, and padding with dark bars into 1080×1920 (9:16)...`);
-    } else {
-        showStatus('mergeStatus', 'info', `[${timelineTitle}] Queued: Merging ${filesInOrder.length} clip(s) sequentially into original dimensions...`);
-    }
-    
+
+    const peopleCount = blurSelection ? blurSelection.people.length : 0;
+    showStatus('mergeStatus', 'info', `[${timelineTitle}] Queued: ${info.queued.replace('{n}', filesInOrder.length).replace('{p}', peopleCount)}`);
+
     try {
+        const body = { session_id: currentSession, files: filesInOrder, mode: mode };
+        if (blurSelection) {
+            body.scan_id = blurSelection.scan_id;
+            body.people = blurSelection.people;
+        }
         const res = await fetch('/merge', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ session_id: currentSession, files: filesInOrder, mode: mode })
+            body: JSON.stringify(body)
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Merge failed');
@@ -129,12 +156,12 @@ async function mergeClips(mode = 'merge', timelineId = null) {
         const statusEl = document.getElementById('mergeStatus');
         statusEl.className = 'status-box status-success';
         
-        const modeDesc = mode === 'merge_crop' 
-            ? ' (1080×1920, standard 9:16 vertical)' 
+        const modeDesc = info.vertical
+            ? ' (1080×1920, standard 9:16 vertical)'
             : (meta && meta.width && meta.height ? ` (${meta.width}×${meta.height})` : '');
-        const modeAction = mode === 'merge_crop' ? 'merged and cropped' : 'merged';
-        
-        statusEl.innerHTML = `✅ [${timelineTitle}] Successfully ${modeAction} ${filesInOrder.length} clip(s) into <strong>${finalResult.file}</strong>${modeDesc}${durInfo}! Preview the video below or click Download.`;
+        const blurNote = info.blur ? ' Check the preview to make sure every selected face stays blurred.' : '';
+
+        statusEl.innerHTML = `✅ [${timelineTitle}] Successfully ${info.action} ${filesInOrder.length} clip(s) into <strong>${finalResult.file}</strong>${modeDesc}${durInfo}! Preview the video below or click Download.${blurNote}`;
         statusEl.style.display = 'block';
 
         // 2. Show preview player card & configure download button
@@ -146,7 +173,7 @@ async function mergeClips(mode = 'merge', timelineId = null) {
         const wrapper = document.getElementById('mergedVideoWrapper');
 
         if (titleSpan) {
-            titleSpan.innerHTML = mode === 'merge_crop' ? `🎬 ${timelineTitle} - Merged & Cropped Video (9:16)` : `🎬 ${timelineTitle} - Merged Video (Original)`;
+            titleSpan.innerHTML = `🎬 ${timelineTitle} - ${info.title}`;
         }
 
         if (meta && meta.width && meta.height && metaBadge) {
@@ -154,7 +181,7 @@ async function mergeClips(mode = 'merge', timelineId = null) {
         }
 
         if (wrapper) {
-            if (mode === 'merge_crop') {
+            if (info.vertical) {
                 wrapper.style.maxWidth = '340px';
                 wrapper.style.aspectRatio = '9/16';
             } else {
@@ -184,14 +211,10 @@ async function mergeClips(mode = 'merge', timelineId = null) {
     } catch (err) {
         showStatus('mergeStatus', 'error', err.message);
     } finally {
-        if (btnOnly) {
-            btnOnly.disabled = false;
-            btnOnly.innerHTML = origOnlyText;
-        }
-        if (btnCrop) {
-            btnCrop.disabled = false;
-            btnCrop.innerHTML = origCropText;
-        }
+        mergeButtons.forEach((b, i) => {
+            b.disabled = false;
+            b.innerHTML = origButtonHtml[i];
+        });
     }
 }
 

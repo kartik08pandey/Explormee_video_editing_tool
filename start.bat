@@ -51,9 +51,23 @@ if exist "%~dp0python_portable\python.exe" (
         pause
         exit /b 1
     )
-    echo [2/2] Checking dependencies...
-    pip install -r requirements.txt --quiet
     set "PY_CMD=python"
+)
+
+:: 3b. Install missing dependencies into whichever Python was chosen
+::     (Flask for the editor, OpenCV + NumPy for face blur)
+"%PY_CMD%" -c "import flask, werkzeug, cv2, numpy" >nul 2>&1
+if errorlevel 1 (
+    echo [2/2] Installing missing dependencies from requirements.txt...
+    "%PY_CMD%" -m pip install -r requirements.txt --quiet --disable-pip-version-check
+    if errorlevel 1 (
+        echo [WARNING] Dependency install failed. The editor may still start,
+        echo but face blur needs OpenCV. Check your internet connection and relaunch.
+    ) else (
+        echo   [OK] Dependencies installed.
+    )
+) else (
+    echo [OK] Dependencies are ready.
 )
 
 :: 4. Launch Video Editor & Auto-Open Browser

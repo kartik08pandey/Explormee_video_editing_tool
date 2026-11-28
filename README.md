@@ -31,7 +31,7 @@ Double-click **`start.bat`**. It will:
 
 1. Use the bundled `bin\ffmpeg.exe` if present (otherwise looks for FFmpeg on `PATH`).
 2. Run `git pull origin main` if Git is installed and the folder is a clone.
-3. Pick a Python: `python_portable\`, then `venv\`, then `video\`, then the system `python` (installing `requirements.txt`).
+3. Pick a Python: `python_portable\`, then `venv\`, then `video\`, then the system `python`, and install `requirements.txt` into it if anything (Flask, OpenCV, NumPy) is missing.
 4. Start the server and open <http://127.0.0.1:5050>.
 
 ### macOS
@@ -41,7 +41,7 @@ Double-click (or run) **`start.command`**. It will:
 1. Require Python 3.
 2. Sync to the latest `origin/main` with `git fetch` + `git reset --hard` (see the warning below).
 3. Download static FFmpeg/FFprobe into `bin/` if they are not installed.
-4. Create `venv/`, install dependencies and open <http://127.0.0.1:5050>.
+4. Create `venv/`, install dependencies (again whenever Flask, OpenCV or NumPy is missing) and open <http://127.0.0.1:5050>.
 
 > **Warning:** `start.command` runs `git reset --hard origin/main` on every launch. Any local, uncommitted or unpushed changes to tracked files will be discarded. If you are developing, run the app manually (below) instead.
 

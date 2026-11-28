@@ -4,7 +4,14 @@ The project does not use version numbers or releases yet. This log is reconstruc
 
 ## Unreleased
 
-_Nothing yet._
+### Added
+- Face blur on merge: new **Merge + Blur** and **Merge + Crop + Blur** timeline buttons. The timeline's clips are scanned for faces (OpenCV YuNet + SFace, CPU only), a picker shows one thumbnail per person, and the chosen people are smoothly blurred in every frame of the merged video. Scans are cached per clip; models download into `models/` on first use.
+- `POST /faces/scan` and `GET /faces/<session_id>/<filename>` endpoints; `merge_blur` and `merge_crop_blur` modes for `POST /merge`.
+
+### Changed
+- New dependencies: `opencv-python-headless` and `numpy` (`requirements.txt`).
+- Launchers install `requirements.txt` when Flask, OpenCV or NumPy is missing: `start.bat` now checks every Python it can pick (portable, `venv`, `video`, system), and `start.command` checks for OpenCV/NumPy as well as Flask, so existing environments get the face blur dependencies.
+- `app.py` puts its own folder on `sys.path`, because the embedded `python_portable` build does not, so sibling modules like `faces.py` import correctly.
 
 ## 2026-10-01
 

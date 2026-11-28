@@ -45,6 +45,17 @@ The API accepts 0.25×–4.0×; the UI slider is limited to 0.5×–2.0× (card 
 
 Merging uses the concat *demuxer* with re-encoding. Clips with different resolutions, frame rates or sample rates may fail or produce odd output. All clips produced by the app share the same encoder settings, but clips derived from differently sized sources (or cropped files added later) can mismatch. `merge_crop` assumes a roughly 16:9 source (it scales to 1920×540 first).
 
+### Face blur limits
+
+- **Recall is not guaranteed.** YuNet detects faces at 640 px analysis width. Short misses are covered by gap-filling (≤ 8 frames) and a 6-frame hold, but very small, far-away, profile or covered faces can be missed for longer. The user is told to check the preview. Tested only on video-call recordings; street footage has not been measured yet.
+- **Speed.** Blur merges pipe raw BGR frames through Python, so they take about 3–4× as long as a normal merge. Piping `yuv420p` and skipping frames with no faces would cut this.
+- **Mixed clips.** All clips are decoded at the first clip's size and frame rate. Clips with a different frame rate drift against the audio (the same limitation as a plain merge).
+- **Name labels** from video-call software stay readable; only faces are blurred.
+- **Installing OpenCV.** The launchers install `requirements.txt` when Flask, OpenCV or NumPy is missing from the Python they picked, which needs internet on the first launch after updating. Running `python app.py` by hand skips this, so install into that Python yourself.
+- **Portable Python.** Its `python310._pth` leaves the script folder off `sys.path`; `app.py` adds its own folder so `import faces` works.
+- **OpenCV version.** Tested with OpenCV 5.1 (pip resolves `>=4.10` to 5.x). OpenCV 4.10+ has the same `FaceDetectorYN` / `FaceRecognizerSF` API but was not tested.
+- Scan results and thumbnails live in `session_<id>/faces/` and are removed only with the session.
+
 ### Synchronous trim / split
 
 `/trim-clip` and `/split-clip` block the request thread (Flask runs threaded in dev) and have no progress or cancel. Long source files make them slow, and the UI offers no timeout handling.

@@ -1,0 +1,178 @@
+/* Face Blur: merge buttons + face picker modal */
+.btn-merge-blur {
+    background: linear-gradient(135deg, var(--blur-btn-from), var(--blur-btn-to));
+    color: white;
+    font-weight: 600;
+    padding: 6px 14px;
+    box-shadow: var(--shadow-sm);
+}
+.btn-merge-blur:hover:not(:disabled) {
+    filter: brightness(0.92);
+}
+.btn-merge-crop-blur {
+    background: linear-gradient(135deg, var(--crop-blur-btn-from), var(--crop-blur-btn-to));
+    color: white;
+    font-weight: 600;
+    padding: 6px 14px;
+    box-shadow: var(--shadow-sm);
+}
+.btn-merge-crop-blur:hover:not(:disabled) {
+    filter: brightness(0.92);
+}
+
+.face-picker-dialog {
+    background: var(--surface-color);
+    color: var(--text-primary);
+    width: 100%;
+    max-width: 760px;
+    max-height: calc(100vh - 32px);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-md);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.face-picker-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--surface-secondary);
+}
+.face-picker-title {
+    font-weight: 600;
+    font-size: 1.05rem;
+}
+.face-picker-subtitle {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    margin-top: 2px;
+}
+.face-picker-close {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    font-size: 1.6rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+}
+.face-picker-close:hover {
+    color: var(--text-primary);
+    background: var(--surface-hover);
+}
+.face-picker-body {
+    padding: 18px 20px;
+    overflow-y: auto;
+    min-height: 160px;
+}
+.face-picker-progress-text {
+    font-size: 0.9rem;
+    margin-bottom: 10px;
+}
+.face-picker-bar {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--pill-bg);
+    overflow: hidden;
+}
+.face-picker-bar-fill {
+    height: 100%;
+    width: 0;
+    background: var(--accent-color);
+    transition: width 0.4s ease;
+}
+.face-picker-hint {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    margin-top: 10px;
+}
+.face-picker-message {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    padding: 24px 0;
+    text-align: center;
+}
+.face-picker-message-error {
+    color: var(--error-color);
+}
+.face-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
+}
+.face-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    border: 2px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--timeline-card-bg);
+    overflow: hidden;
+    cursor: pointer;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+.face-card:hover {
+    border-color: var(--border-hover);
+}
+.face-card.selected {
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 2px var(--accent-color);
+}
+.face-card img {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    display: block;
+    background: var(--pill-bg);
+}
+.face-card.selected img {
+    filter: blur(3px);
+}
+.face-card-check {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent-color);
+    z-index: 1;
+}
+.face-card-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 10px;
+    font-size: 0.8rem;
+}
+.face-card-meta span {
+    color: var(--text-secondary);
+    font-size: 0.74rem;
+}
+.face-picker-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 12px 20px;
+    border-top: 1px solid var(--border-color);
+    background: var(--surface-secondary);
+}
+.face-picker-footer-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.face-picker-footer .btn {
+    width: auto;
+}
+.face-picker-count {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
