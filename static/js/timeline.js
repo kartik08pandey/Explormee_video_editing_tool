@@ -265,6 +265,12 @@
                     <button id="btnMergeCrop-${timelineId}" class="btn btn-merge-crop btn-sm" onclick="mergeClips('merge_crop', '${timelineId}')" title="Merge clips and format/stack into 9:16 vertical video">
                         📐 Merge + Crop
                     </button>
+                    <button id="btnMergeBlur-${timelineId}" class="btn btn-merge-blur btn-sm" onclick="mergeClips('merge_blur', '${timelineId}')" title="Pick faces to blur, then merge in original format">
+                        🫥 Merge + Blur
+                    </button>
+                    <button id="btnMergeCropBlur-${timelineId}" class="btn btn-merge-crop-blur btn-sm" onclick="mergeClips('merge_crop_blur', '${timelineId}')" title="Pick faces to blur, then merge and stack into 9:16 vertical video">
+                        🫥 Merge + Crop + Blur
+                    </button>
                     <button class="btn btn-delete-timeline btn-sm" onclick="removeTimeline('${timelineId}')" title="Remove this timeline section">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                         Delete Timeline
@@ -526,11 +532,8 @@
             // Enable sequence / merge buttons on this timeline
             if (container) {
                 const playSeq = container.querySelector('.btn-sequence-play');
-                const mergeOnly = container.querySelector('.btn-merge-download');
-                const mergeCrop = container.querySelector('.btn-merge-crop');
                 if (playSeq) playSeq.disabled = false;
-                if (mergeOnly) mergeOnly.disabled = false;
-                if (mergeCrop) mergeCrop.disabled = false;
+                container.querySelectorAll(MERGE_BUTTON_SELECTOR).forEach(b => { b.disabled = false; });
             }
 
             // Smooth scroll to the newly created clip card
@@ -584,11 +587,8 @@
                         </div>`;
                     }
                     const playSeq = container.querySelector('.btn-sequence-play');
-                    const mergeOnly = container.querySelector('.btn-merge-download');
-                    const mergeCrop = container.querySelector('.btn-merge-crop');
                     if (playSeq) playSeq.disabled = true;
-                    if (mergeOnly) mergeOnly.disabled = true;
-                    if (mergeCrop) mergeCrop.disabled = true;
+                    container.querySelectorAll(MERGE_BUTTON_SELECTOR).forEach(b => { b.disabled = true; });
                 }
             }
 

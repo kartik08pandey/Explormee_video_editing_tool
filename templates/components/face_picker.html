@@ -1,0 +1,34 @@
+<!-- Face Picker Modal: choose which people to blur for the Merge + Blur modes (driven by faces.js) -->
+<div id="facePickerModal" class="modal-backdrop face-picker-backdrop" style="display: none;" onclick="if (event.target === this) closeFacePicker()">
+    <div class="face-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="facePickerTitle">
+        <div class="face-picker-header">
+            <div>
+                <div class="face-picker-title" id="facePickerTitle">🫥 Choose faces to blur</div>
+                <div class="face-picker-subtitle" id="facePickerSubtitle"></div>
+            </div>
+            <button type="button" class="face-picker-close" onclick="closeFacePicker()" title="Close (Esc)">&times;</button>
+        </div>
+
+        <div class="face-picker-body">
+            <div id="facePickerProgress" class="face-picker-progress">
+                <div class="face-picker-progress-text" id="facePickerProgressText">Scanning faces...</div>
+                <div class="face-picker-bar"><div class="face-picker-bar-fill" id="facePickerBarFill"></div></div>
+                <div class="face-picker-hint">The first scan of a clip takes a while; later merges of the same clips reuse it.</div>
+            </div>
+            <div id="facePickerMessage" class="face-picker-message" style="display: none;"></div>
+            <div id="facePickerGrid" class="face-picker-grid" style="display: none;"></div>
+        </div>
+
+        <div class="face-picker-footer">
+            <div class="face-picker-footer-group" id="facePickerSelectTools" style="visibility: hidden;">
+                <button type="button" class="btn btn-outline btn-sm" onclick="setAllFaceSelections(true)">Select all</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="setAllFaceSelections(false)">Clear</button>
+                <span class="face-picker-count" id="facePickerCount">0 selected</span>
+            </div>
+            <div class="face-picker-footer-group">
+                <button type="button" class="btn btn-outline btn-sm" onclick="closeFacePicker()">Cancel</button>
+                <button type="button" class="btn btn-merge-blur btn-sm" id="btnFacePickerConfirm" onclick="confirmFacePicker()" disabled>Blur selected &amp; merge</button>
+            </div>
+        </div>
+    </div>
+</div>

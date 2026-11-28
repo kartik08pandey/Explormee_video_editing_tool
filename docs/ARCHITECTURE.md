@@ -22,7 +22,7 @@ Local Video Editor is a single-process Flask application plus a vanilla-JS singl
 
 ## Backend ([app.py](../app.py))
 
-The whole backend is one file.
+The backend is one file, plus [faces.py](../faces.py) for face detection and blurring (see [Face blur](#face-blur)).
 
 ### Sessions and storage
 
@@ -71,12 +71,22 @@ Two routes do **not** use the task system and run FFmpeg synchronously inside th
 | Crop | `-vf crop=w:h:x:y`, audio `copy`. |
 | Speed | Video `setpts=(1/speed)*(PTS-STARTPTS)`; audio chain of `atempo` filters (each 0.5–2.0). Writes to `speed_tmp_*.mp4` then `os.replace`s over the original (*replace*) or to a new `name_<speed>x.mp4` (*new*). |
 | Audio extract | `-vn` + codec per format (`libmp3lame`, `pcm_s16le`, `aac`, `flac`, `libvorbis`). |
+| Merge + Blur / Merge + Crop + Blur | Per-clip FFmpeg decode to raw BGR → faces blurred in Python → one FFmpeg encoder reading `pipe:0` for video and `concat_list.txt` for audio (+ the Merge + Crop `filter_complex` for the 9:16 mode). See below. |
+
+### Face blur
+
+[faces.py](../faces.py) (OpenCV + NumPy, imported lazily so the editor runs without them):
+
+- **Models**: YuNet (detector, MIT) and SFace (face embeddings, Apache-2.0) ONNX files, downloaded into `models/` on first use and SHA-256 checked.
+- **Scan** (`POST /faces/scan` → task `face_scan` → `scan_timeline`): each clip is decoded with `-fps_mode passthrough` so frame indices match the source exactly. YuNet runs on every frame at 640 px width. Detections are linked into tracks by box overlap: a score ≥ 0.5 extends a track, ≥ 0.8 starts one. Each track gets an SFace embedding from its 5 best frames. Results go to `faces/<clip>.faces.json`, keyed by file size + mtime, so an unchanged clip is never rescanned. Tracks from all clips are then grouped into people (cosine ≥ 0.363), written to `faces/scan_<id>.json` and returned with one thumbnail per person.
+- **Render** (`render_blurred_merge`): clips are decoded again at the first clip's size. Selected tracks become per-frame boxes, with gaps up to 8 frames interpolated and the last box held for 6 frames. Each box is enlarged 30% and blurred (downscale ×12 → Gaussian → upscale) through a feathered ellipse. Frames are piped into a single encoder; output goes to `*_tmp_<hex>.mp4` and is `os.replace`d into place.
+- **Cancel**: both steps register a `ProcGroup`, whose `kill()` stops every decoder/encoder subprocess at once.
 
 ## Frontend
 
 ### Page composition
 
-[templates/index.html](../templates/index.html) includes components from [templates/components/](../templates/components/): `sidebar`, `empty_state`, `video_player`, `timeline`, `audio_card`, `review_modal`, `split_modal`, `trim_tooltip`. CSS is a single entry ([main.css](../static/css/main.css)) that `@import`s the modules. Scripts are plain `<script>` tags loaded in dependency order with a `?v=4` cache-buster; they share the global scope.
+[templates/index.html](../templates/index.html) includes components from [templates/components/](../templates/components/): `sidebar`, `empty_state`, `video_player`, `timeline`, `audio_card`, `review_modal`, `split_modal`, `trim_tooltip`, `face_picker`. CSS is a single entry ([main.css](../static/css/main.css)) that `@import`s the modules. Scripts are plain `<script>` tags loaded in dependency order with a `?v=4` cache-buster; they share the global scope.
 
 ### Script responsibilities
 
@@ -90,7 +100,8 @@ Two routes do **not** use the task system and run FFmpeg synchronously inside th
 | [rename.js](../static/js/rename.js) | Inline rename resolved against the specific card (multi-timeline safe) |
 | [modal.js](../static/js/modal.js) | Clip review modal (previous/next, load in workspace) |
 | [speed.js](../static/js/speed.js) | Speed tool: target selection (master/clip/merged), presets, preview, submit, cancel |
-| [tasks.js](../static/js/tasks.js) | `pollTask`, `mergeClips`, and the generic `processTask` for split/crop/extract-audio |
+| [tasks.js](../static/js/tasks.js) | `pollTask`, `mergeClips` (all four merge modes, `MERGE_MODE_INFO`), and the generic `processTask` for split/crop/extract-audio |
+| [faces.js](../static/js/faces.js) | Face picker modal: starts the face scan, shows people, collects the selection and calls `mergeClips` with it |
 | [theme.js](../static/js/theme.js) | Light/dark theme, system preference, `Alt+T` |
 | [app.js](../static/js/app.js) | Global key handlers and `initApp()` (new-project button, session restore) |
 
@@ -119,7 +130,7 @@ Colour tokens are CSS variables in [theme.css](../static/css/theme.css) (`:root`
 
 | File | Behaviour |
 | --- | --- |
-| [start.bat](../start.bat) | Windows. Prefers bundled `bin\ffmpeg.exe` and `python_portable\`, falls back to `venv`, `video`, then system Python. `git pull origin main`, opens the browser after 2 s. |
+| [start.bat](../start.bat) | Windows. Prefers bundled `bin\ffmpeg.exe` and `python_portable\`, falls back to `venv`, `video`, then system Python. Runs `pip install -r requirements.txt` into the chosen Python when `flask`, `werkzeug`, `cv2` or `numpy` fails to import. `git pull origin main`, opens the browser after 2 s. |
 | [start.command](../start.command) | macOS. Creates `venv`, downloads FFmpeg/FFprobe from evermeet.cx into `bin/` if missing, strips the quarantine flag, `git fetch` + `git reset --hard origin/main`, opens the browser. |
 
 ## Design trade-offs

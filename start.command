@@ -70,8 +70,9 @@ if [ ! -f "$VENV_PY" ]; then
     python3 -m venv venv
 fi
 
-# Verify if Flask and Werkzeug are installed and runnable in the venv
-if ! "$VENV_PY" -c "import flask, werkzeug" &> /dev/null; then
+# Verify the editor (Flask, Werkzeug) and face blur (OpenCV, NumPy) dependencies
+# are installed in the venv; existing venvs from before face blur get OpenCV here.
+if ! "$VENV_PY" -c "import flask, werkzeug, cv2, numpy" &> /dev/null; then
     echo "[3/4] Installing / repairing dependencies in virtual environment..."
     "$VENV_PIP" install --upgrade pip --quiet 2>/dev/null || true
     "$VENV_PIP" install -r requirements.txt

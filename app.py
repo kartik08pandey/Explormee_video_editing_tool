@@ -1,5 +1,6 @@
 import os
 import re
+import sys
 import json
 import uuid
 import shutil
@@ -11,6 +12,14 @@ import concurrent.futures
 from datetime import timedelta
 from flask import Flask, request, jsonify, render_template, send_file, send_from_directory
 from werkzeug.utils import secure_filename
+
+# The embedded python_portable build (python310._pth) does not add the script's
+# folder to sys.path, so make sibling modules such as faces.py importable.
+_APP_DIR = os.path.dirname(os.path.abspath(__file__))
+if _APP_DIR not in sys.path:
+    sys.path.insert(0, _APP_DIR)
+
+import faces  # noqa: E402
 
 # Ensure bundled bin directory (containing portable ffmpeg & ffprobe) is in PATH
 bin_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bin')
@@ -1005,29 +1014,50 @@ def split_clip():
         'part2': parts[1] if len(parts) > 1 else parts[0]
     })
 
-def _do_merge(session_dir, concat_list_path, out_path, out_name, mode, total_duration, set_progress=None, register_proc=None):
+# Merge + Crop layout:
+# 1. Scale/crop video to 1920x540
+# 2. Cut in middle into two equal 960x540 halves: Left (x=0..960), Right (x=960..1920)
+# 3. Stack vertically: Right half on top, Left half on bottom -> 960x1080
+# 4. Scale to 1080 width (1080x1216) and pad to 1080x1920 (standard 9:16) with dark top and bottom padding
+MERGE_CROP_FILTER = (
+    "[0:v]scale=w=1920:h=540:force_original_aspect_ratio=increase,"
+    "crop=1920:540,split=2[left_full][right_full];"
+    "[left_full]crop=960:540:0:0[left];"
+    "[right_full]crop=960:540:960:0[right];"
+    "[right][left]vstack=inputs=2[stacked];"
+    "[stacked]scale=1080:1216:flags=lanczos,pad=1080:1920:0:352:color=black,setsar=1[outv]"
+)
+
+MERGE_MODES = {
+    # mode: (output name prefix, crop to 9:16, blur faces, label for errors)
+    'merge': ('merged', False, False, 'Merging'),
+    'merge_crop': ('merged_cropped', True, False, 'Merging & Cropping'),
+    'merge_blur': ('merged_blurred', False, True, 'Merging & Blurring'),
+    'merge_crop_blur': ('merged_cropped_blurred', True, True, 'Merging, Cropping & Blurring'),
+}
+
+def _do_merge(session_dir, concat_list_path, out_path, out_name, mode, total_duration, files=None, scan_id=None, people=None, set_progress=None, register_proc=None):
     if set_progress:
         set_progress(5, "Starting merge process...")
 
-    if mode == 'merge_crop':
-        # 1. Scale/crop video to 1920x540
-        # 2. Cut in middle into two equal 960x540 halves: Left (x=0..960), Right (x=960..1920)
-        # 3. Stack vertically: Right half on top, Left half on bottom -> 960x1080
-        # 4. Scale to 1080 width (1080x1216) and pad to 1080x1920 (standard 9:16) with dark top and bottom padding
-        filter_complex = (
-            "[0:v]scale=w=1920:h=540:force_original_aspect_ratio=increase,"
-            "crop=1920:540,split=2[left_full][right_full];"
-            "[left_full]crop=960:540:0:0[left];"
-            "[right_full]crop=960:540:960:0[right];"
-            "[right][left]vstack=inputs=2[stacked];"
-            "[stacked]scale=1080:1216:flags=lanczos,pad=1080:1920:0:352:color=black,setsar=1[outv]"
-        )
+    _, crop, blur, action_name = MERGE_MODES[mode]
+    if blur:
+        try:
+            faces.render_blurred_merge(session_dir, files, scan_id, set(people), concat_list_path, out_path,
+                                       video_filter=MERGE_CROP_FILTER if crop else None,
+                                       set_progress=set_progress, register_proc=register_proc)
+            meta = get_video_metadata(out_path)
+            return {'file': out_name, 'mode': mode, 'metadata': meta}
+        except Exception as e:
+            raise RuntimeError(f"{action_name} failed: {e}")
+
+    if crop:
         cmd = [
             'ffmpeg', '-y',
             '-f', 'concat',
             '-safe', '0',
             '-i', concat_list_path,
-            '-filter_complex', filter_complex,
+            '-filter_complex', MERGE_CROP_FILTER,
             '-map', '[outv]',
             '-map', '0:a?',
             '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22',
@@ -1055,7 +1085,6 @@ def _do_merge(session_dir, concat_list_path, out_path, out_name, mode, total_dur
         meta = get_video_metadata(out_path)
         return {'file': out_name, 'mode': mode, 'metadata': meta}
     except Exception as e:
-        action_name = "Merging & Cropping" if mode == 'merge_crop' else "Merging"
         raise RuntimeError(f"{action_name} failed: {e}")
 
 @app.route('/merge', methods=['POST'])
@@ -1063,15 +1092,29 @@ def merge_clips():
     data = request.json or {}
     session_id = secure_filename(data.get('session_id', ''))
     files = data.get('files', [])
-    mode = data.get('mode', 'merge')  # 'merge' (Only Merge) or 'merge_crop' (Merge + Crop)
-    
+    mode = data.get('mode', 'merge')  # 'merge', 'merge_crop', 'merge_blur' or 'merge_crop_blur'
+
+    if mode not in MERGE_MODES:
+        return jsonify({'error': f'Unknown merge mode: {mode}'}), 400
     if len(files) < 1:
         return jsonify({'error': 'At least one clip is required to merge'}), 400
-        
+
     session_dir = os.path.join(app.config['UPLOAD_FOLDER'], f"session_{session_id}")
     if not os.path.exists(session_dir):
         return jsonify({'error': 'Session not found'}), 404
-        
+
+    scan_id, people = None, None
+    if MERGE_MODES[mode][2]:
+        scan_id = secure_filename(str(data.get('scan_id', '')))
+        try:
+            people = [int(p) for p in data.get('people', [])]
+        except (TypeError, ValueError):
+            return jsonify({'error': 'Invalid face selection'}), 400
+        if not people:
+            return jsonify({'error': 'Select at least one face to blur'}), 400
+        if not scan_id or not faces.load_scan(session_dir, scan_id):
+            return jsonify({'error': 'Face scan not found. Please scan the timeline again.'}), 404
+
     # Validate all files exist and compute total duration for progress calculation
     secure_files = []
     total_duration = 0.0
@@ -1092,14 +1135,52 @@ def merge_clips():
             f.write(f"file '{sf}'\n")
             
     timestamp = int(time.time())
-    if mode == 'merge_crop':
-        out_name = f"merged_cropped_{timestamp}.mp4"
-    else:
-        out_name = f"merged_{timestamp}.mp4"
+    out_name = f"{MERGE_MODES[mode][0]}_{timestamp}.mp4"
     out_path = os.path.join(session_dir, out_name)
-    
-    task_id = create_task('merge', _do_merge, session_dir, concat_list_path, out_path, out_name, mode, total_duration)
+
+    task_id = create_task('merge', _do_merge, session_dir, concat_list_path, out_path, out_name, mode, total_duration,
+                          files=secure_files, scan_id=scan_id, people=people)
     return jsonify({'task_id': task_id, 'status': 'queued', 'message': 'Merge task queued in background...'}), 202
+
+def _do_face_scan(session_dir, files, set_progress=None, register_proc=None):
+    if set_progress:
+        set_progress(1, "Preparing face scan...")
+    try:
+        return faces.scan_timeline(session_dir, files, set_progress=set_progress, register_proc=register_proc)
+    except Exception as e:
+        raise RuntimeError(f"Face scan failed: {e}")
+
+@app.route('/faces/scan', methods=['POST'])
+def scan_faces():
+    """Find and group the faces in a timeline's clips (cached per clip) for the blur merge modes."""
+    data = request.json or {}
+    session_id = secure_filename(data.get('session_id', ''))
+    files = data.get('files', [])
+    if len(files) < 1:
+        return jsonify({'error': 'At least one clip is required to scan'}), 400
+
+    session_dir = os.path.join(app.config['UPLOAD_FOLDER'], f"session_{session_id}")
+    if not os.path.exists(session_dir):
+        return jsonify({'error': 'Session not found'}), 404
+
+    secure_files = []
+    for f in files:
+        sf = secure_filename(f)
+        if not os.path.exists(os.path.join(session_dir, sf)):
+            return jsonify({'error': f'File {sf} not found in session'}), 404
+        if sf not in secure_files:
+            secure_files.append(sf)
+
+    task_id = create_task('face_scan', _do_face_scan, session_dir, secure_files)
+    return jsonify({'task_id': task_id, 'status': 'queued', 'message': 'Face scan queued in background...'}), 202
+
+@app.route('/faces/<session_id>/<filename>')
+def serve_face_thumb(session_id, filename):
+    """Serve a face thumbnail produced by the face scan."""
+    session_id = secure_filename(session_id)
+    filename = secure_filename(filename)
+    directory = os.path.join(app.config['UPLOAD_FOLDER'], f"session_{session_id}", 'faces')
+    return send_from_directory(directory, filename)
 
 def _do_crop(session_dir, input_path, out_path, out_name, x, y, w, h, duration, set_progress=None, register_proc=None):
     cmd = [

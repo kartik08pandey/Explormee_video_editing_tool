@@ -53,6 +53,10 @@ select,
     --scrollbar-thumb-hover: #94a3b8;
     --code-bg: #e2e8f0;
     --code-color: #1e293b;
+    --blur-btn-from: #0891b2;
+    --blur-btn-to: #0e7490;
+    --crop-blur-btn-from: #db2777;
+    --crop-blur-btn-to: #be185d;
     color-scheme: light;
 }
 
